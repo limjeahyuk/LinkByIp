@@ -60,3 +60,13 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+# Xcode user-specific junk
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+# Common macOS
+.DS_Store
+# Build outputs
+DerivedData/
+build/
