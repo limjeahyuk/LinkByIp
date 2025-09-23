@@ -16,6 +16,16 @@ struct WebPageView: View {
     
     var body: some View {
         VStack(spacing: 0) {
+            
+            WebViewContainer(
+                urlString: urlString,
+                canGoBack: $canGoBack,
+                canGoForward: $canGoForward,
+                titleText: $titleText
+            )
+            .id(urlString)
+            .ignoresSafeArea(edges: .top)
+            
             BrowserBar(title: titleText,
                        canBack: canGoBack,
                        canForward: canGoForward) {
@@ -25,7 +35,9 @@ struct WebPageView: View {
             } onReload: {
                 NotificationCenter.default.post(name: .webViewReload, object: nil)
             }
+            .ignoresSafeArea(edges: .bottom)
         }
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -98,17 +110,12 @@ struct WebViewContainer: UIViewRepresentable {
         NotificationCenter.default.addObserver(forName: .webViewReload, object: nil, queue: .main) { _ in
             webView.reload()
         }
+        context.coordinator.bind(webView)
         
         return webView
     }
     
     func updateUIView(_ webView: WKWebView, context: Context) {
-        if let current = webView.url?.absoluteString,
-           current != urlString,
-           let url = URL(string: urlString){
-            print("url \(url)")
-            webView.load(URLRequest(url: url))
-        }
     }
     
     func makeCoordinator() -> Coordinator {
@@ -117,8 +124,34 @@ struct WebViewContainer: UIViewRepresentable {
     
     final class Coordinator: NSObject, WKNavigationDelegate {
         private let parent: WebViewContainer
+        private weak var webView: WKWebView?
+        private var tokens: [NSObjectProtocol] = []
+        
         init(_ parent: WebViewContainer) {
             self.parent = parent
+        }
+        
+        func bind(_ webView: WKWebView) {
+            self.webView = webView
+            let center = NotificationCenter.default
+            
+            tokens.append(center.addObserver(forName: .webViewGoBack, object: nil, queue: .main, using: { [weak webView] _ in
+                if webView?.canGoBack == true { webView?.goBack() }
+            }))
+            
+            tokens.append(center.addObserver(forName: .webViewGoForward, object: nil, queue: .main, using: { [weak webView] _ in
+                if webView?.canGoBack == true { webView?.goForward() }
+            }))
+            
+            tokens.append(center.addObserver(forName: .webViewReload, object: nil, queue: .main, using: { [weak webView] _ in
+                webView?.reload()
+            }))
+        }
+        
+        deinit {
+            let center = NotificationCenter.default
+            tokens.forEach { center.removeObserver($0) }
+            tokens.removeAll()
         }
         
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -127,20 +160,30 @@ struct WebViewContainer: UIViewRepresentable {
         }
         
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            print("webView didFinish navigation")
             parent.canGoBack = webView.canGoBack
             parent.canGoForward = webView.canGoForward
             parent.titleText = webView.title ?? ""
         }
         
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            print("webView didFail navigation erro \(error.localizedDescription)")
             parent.canGoBack = webView.canGoBack
             parent.canGoForward = webView.canGoForward
         }
         
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            print("webView didFailProvisionalNavigation navigation error \(error.localizedDescription)")
             parent.canGoBack = webView.canGoBack
             parent.canGoForward = webView.canGoForward
         }
+        
+//        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+//            if navigationAction.targetFrame == nil || !(navigationAction.targetFrame?.isMainFrame ?? true) {
+//                webView.load(navigationAction.request)
+//            }
+//            return nil
+//        }
     }
     
 }

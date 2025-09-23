@@ -11,6 +11,7 @@ import WebKit
 struct ContentView: View {
     @State private var ipText: String = ""
     @State private var path: [String] = []
+    @State private var recents: [String] = []
     
     var body: some View {
         NavigationStack(path: $path) {
@@ -19,8 +20,6 @@ struct ContentView: View {
                     .font(.title3)
                     .bold()
                     .frame(maxWidth: .infinity, alignment: .leading)
-                
-                
                 
                 TextField("예: 192.168.0.10:8080 또는 http://example.com", text: $ipText)
                     .textInputAutocapitalization(.never)
@@ -59,14 +58,45 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                
+                if !recents.isEmpty {
+                    List {
+                        Section("최근 접속(최대 5개)") {
+                            ForEach(recents, id: \.self) { item in
+                                Button {
+                                    if let u = canonicalURL(from: item) {
+                                        recents = RecentStore.push(u.absoluteString)
+                                        path.append(u.absoluteString)
+                                    }else{
+                                        recents = RecentStore.push("http://\(item)")
+                                        path.append("http://\(item)")
+                                    }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "clock.arrow.circlepath")
+                                        Text(item)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+                                }
+                            }
+                            .onDelete { offsets in
+                                recents = RecentStore.delete(at: offsets)
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                    .frame(maxHeight: 260)
+                }
 
 
                 Spacer()
             }
             .padding(20)
             .navigationTitle("IPView")
+            .onAppear{ recents = RecentStore.load() }
             .navigationDestination(for: String.self) { urlString in
-            WebPageView(urlString: urlString)
+                WebPageView(urlString: urlString)
             }
         }
     }
@@ -76,7 +106,13 @@ struct ContentView: View {
         guard let url = canonicalURL(from: ipText) else { return }
         
         print("open If Valid \(url)")
-        path.append(url.absoluteString)
+        DispatchQueue.main.async {
+            
+            recents = RecentStore.push(url.absoluteString)
+            
+            path.append(url.absoluteString)
+        }
+        
     }
 
 
@@ -96,7 +132,7 @@ struct ContentView: View {
     // 스킴이 없으면 http:// 붙여서 시도
     // (공백/한글/특수문자 등은 퍼센트 인코딩)
     let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.union(.urlHostAllowed).union(.urlQueryAllowed)) ?? trimmed
-    return URL(string: "https://" + encoded)
+    return URL(string: "http://" + encoded)
     }
 }
 
